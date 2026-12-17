@@ -2,8 +2,12 @@ name: Release check
 
 # Releases are built on the developer's Mac (signed with the update-signing key, which stays off GitHub)
 # and uploaded by hand.
-# This workflow never builds release assets for users and never uploads anything. On a tag it runs
-# the tests, checks the tag matches build.sh, and verifies the published zip against its checksum.
+# This workflow never builds release assets for users and never uploads anything. On a tag it checks the
+# tag matches build.sh, verifies the published zip against its checksum, and runs the tests.
+#
+# The checksum job runs on Linux, so it finishes even when GitHub has no macOS runner free (the macOS job
+# can sit in the queue and be cancelled; that is GitHub capacity, not a test failure: re-run it from the
+# Actions tab).
 on:
   push:
     tags: ["v*"]
@@ -13,16 +17,16 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    runs-on: macos-latest
-    timeout-minutes: 20
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - name: Check the tag matches build.sh
-        if: startsWith(github.ref, 'refs/tags/')
         run: |
           version=$(sed -n 's/^VERSION=//p' build.sh)
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
@@ -31,14 +35,7 @@ jobs:
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
-      - name: Unit tests
-        run: ./build.sh test
-
-      - name: Build check (universal compile)
-        run: ./build.sh build
-
       - name: Verify the published zip against its checksum
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -46,8 +43,22 @@ jobs:
           mkdir -p check && cd check
           # The release may be uploaded a little after the tag; wait for it.
           for i in $(seq 1 30); do
-            gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p "$zip" -p "$zip.sha256" --clobber 2>/dev/null && break
+            gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p "$zip" -p "$zip.sha256" -p "$zip.sig" --clobber 2>/dev/null && break
             sleep 20
           done
-          test -f "$zip" && test -f "$zip.sha256" || { echo "The release has no $zip and $zip.sha256 yet." >&2; exit 1; }
-          shasum -a 256 -c "$zip.sha256"
+          test -f "$zip" && test -f "$zip.sha256" && test -f "$zip.sig" || { echo "The release is missing $zip, $zip.sha256 or $zip.sig." >&2; exit 1; }
+          sha256sum -c "$zip.sha256"
+
+  tests:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Unit tests
+        run: ./build.sh test
+
+      - name: Build check (universal compile)
+        run: ./build.sh build

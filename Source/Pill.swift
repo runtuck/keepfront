@@ -99,7 +99,8 @@ final class PillController {
                           styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
         p.isFloatingPanel = true
         p.level = .statusBar
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        // Every desktop Space, but never a full-screen app's Space.
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenNone, .stationary, .ignoresCycle]
         p.backgroundColor = .clear
         p.isOpaque = false
         p.hasShadow = true

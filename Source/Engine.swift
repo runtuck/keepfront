@@ -75,6 +75,9 @@ final class Engine {
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             MainActor.assumeIsolated { if let app { self?.terminated(app) } }
         })
+        observers.append(nc.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.input.lastSpaceChange = InputMonitor.now() }
+        })
         // Refresh the "blocked today" count at midnight and end pauses on time.
         dayTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.minuteTick() }
@@ -158,6 +161,9 @@ final class Engine {
         a.lastModifier = input.lastModifier
         a.lastFlagsChange = input.lastFlagsChange
         a.lastLauncher = input.lastLauncher
+        a.lastOwnPanel = input.lastPanel(of: pid)
+        a.lastScroll = input.lastScroll
+        a.lastSpaceChange = input.lastSpaceChange
         a.lastGo = goAllowance[pid]
         if let l = launches[pid], !l.activated, now - l.at < Engine.launchHorizon {
             let inputSince = (a.lastKey.map { $0 > l.at + 0.05 } ?? false)
@@ -170,12 +176,15 @@ final class Engine {
 
         let verdict = policy.decide(a)
 
-        // An app with no visible window might be switching Spaces. Look again shortly before bouncing it.
+        // An app with no visible window might be on its way from another Space (a swipe, Mission Control).
+        // Look again shortly before bouncing it, and let it be if the Space changed meanwhile.
         if verdict == .block(.invisible) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                 guard let self else { return }
                 guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
-                if WindowList.hasVisibleWindow(pid: pid) {
+                if let sp = self.input.lastSpaceChange, sp >= now - Policy.spaceWindow {
+                    self.allowed(app, prev: prev, verdict: .allow(.spaceSwitch))
+                } else if WindowList.hasVisibleWindow(pid: pid) {
                     self.allowed(app, prev: prev, verdict: .allow(.notTyping))
                 } else {
                     self.block(app, prev: prev, reason: .invisible, now: InputMonitor.now())

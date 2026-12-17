@@ -47,7 +47,9 @@ Then your **protection level** decides the rest:
 | **Medium** (default) | Low, plus the launch rule: an app you launched may come forward on its own only if you haven't typed or clicked in another app since. Otherwise it waits for you. |
 | **High** | Nothing comes forward unless you asked for it in one of the ways above. |
 
-At every level except Off, an app that grabs focus **without showing any window** is treated as a steal (some background helpers do this, and your typing vanishes into nowhere).
+An app that grabs focus **without showing any window** while you type is treated as a steal (some background helpers do this, and your typing vanishes into nowhere); at High it always is.
+
+Keepfront fails open: it only holds an app back when a keystroke is clearly your latest input. A click, scroll, trackpad swipe, modifier press or Space change after your last key means you moved on, so whatever comes forward next is let through.
 
 When Keepfront holds an app back, it puts you back in the app you were using within a few milliseconds, so your keystrokes keep going to the right place.
 
@@ -59,7 +61,7 @@ A small pill near the top of the screen says **"*App* wanted your attention"**:
 - **Always Allow** lets that app come forward whenever it likes from now on.
 - **×** dismisses it.
 
-The pill never takes focus itself. It fades after about 6 seconds and leaves a dot on the menu bar icon; the menu lists everything that's waiting. Several apps queue up in one pill. Prefer quiet? Switch off **Show the pill** in Settings and you get just the dot.
+The pill never takes focus itself. It fades after about 6 seconds and leaves a dot on the menu bar icon; the menu lists everything that's waiting. Several apps queue up in one pill. While you're in a full-screen app the pill stays away entirely: you get the dot and the History entry instead. Prefer quiet? Switch off **Show the pill** in Settings and you get just the dot.
 
 An app that keeps trying (more than 5 times a minute, adjustable) collapses into one entry: "*App* keeps trying", with **Never** suggested.
 
@@ -87,7 +89,7 @@ The icon is two stacked windows: solid front window when Keepfront is on, a paus
 
 ## Updates
 
-Keepfront checks GitHub for a newer release once a day. **Settings > Updates** shows your version, **Check Now**, and **Update** when one is out. Updating downloads the release zip from GitHub and only installs it if it matches the release's SHA-256 checksum **and** that checksum carries the maintainer's Ed25519 signature (the public key is built into Keepfront), so a file swapped on GitHub by someone else is refused. It then checks the bundle id, version and code signature, swaps the new app in and reopens. If any check fails nothing is changed. Switch off **Check for updates automatically** to stop the daily check.
+Keepfront checks GitHub for a newer release once a day. When one is out, the menu bar menu shows **Update to x.y.z and Relaunch**: one click and it installs and reopens. **Settings > Updates** shows your version, **Check Now**, and **Update** when one is out. Updating downloads the release zip from GitHub and only installs it if it matches the release's SHA-256 checksum **and** that checksum carries the maintainer's Ed25519 signature (the public key is built into Keepfront), so a file swapped on GitHub by someone else is refused. It then checks the bundle id, version and code signature, swaps the new app in and reopens. If any check fails nothing is changed. Switch off **Check for updates automatically** to stop the daily check.
 
 ## Accessibility
 

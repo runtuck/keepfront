@@ -114,6 +114,13 @@ struct Activation: Sendable {
     var lastFlagsChange: Double?
     /// Last time a launcher's panel (Spotlight, Raycast, Alfred…) was seen on screen.
     var lastLauncher: Double?
+    /// Last time this app had a panel of its own on screen while you typed (a quick-entry box, a search bar):
+    /// your keys were going to it, so its main window coming forward is not a steal.
+    var lastOwnPanel: Double?
+    /// Last time you scrolled or used a trackpad gesture: your hands left the keyboard.
+    var lastScroll: Double?
+    /// Last time the Space changed (a swipe between desktops or full-screen apps, Mission Control).
+    var lastSpaceChange: Double?
     /// The app's bundle lives in a system location (/System, /usr, /Library/Apple), so a system bundle id can be trusted.
     var appInSystemLocation = false
     /// Keepfront's own shortcut, or Go in the pill, for this app.
@@ -134,7 +141,7 @@ struct LaunchFacts: Sendable, Equatable {
 
 enum AllowReason: String, Codable, Sendable {
     case off, paused, keepfront, system, sameApp, previousGone
-    case go, ruleAllow, launcher, clickedIt, click, shortcut, launchedByYou, notTyping
+    case go, ruleAllow, launcher, clickedIt, click, shortcut, launchedByYou, notTyping, spaceSwitch
 
     var label: String {
         switch self {
@@ -152,6 +159,7 @@ enum AllowReason: String, Codable, Sendable {
         case .shortcut: "⌘-Tab or a shortcut"
         case .launchedByYou: "You launched it"
         case .notTyping: "You weren’t typing"
+        case .spaceSwitch: "You switched Spaces"
         }
     }
 }
@@ -206,6 +214,8 @@ struct Policy: Sendable {
     static let launcherWindow: Double = 1.2
     /// At High, a click on some other app only explains an app coming forward this quickly.
     static let highClickWindow: Double = 1.0
+    /// How close to a Space change an app coming forward counts as part of it.
+    static let spaceWindow: Double = 1.0
     static let typingRange: ClosedRange<Double> = 0.5...5.0
 
     func rule(for key: AppKey?) -> Rule {
@@ -226,6 +236,9 @@ struct Policy: Sendable {
         if rule == .allow { return .allow(.ruleAllow) }
         if BuiltIn.isLauncher(previous) { return .allow(.launcher) }
         if let l = a.lastLauncher, a.now - l >= 0, a.now - l <= Policy.launcherWindow { return .allow(.launcher) }
+        if let l = a.lastOwnPanel, a.now - l >= 0, a.now - l <= Policy.launcherWindow { return .allow(.launcher) }
+        // Swiping to another desktop or full-screen app, or picking one in Mission Control, changes the Space.
+        if let sp = a.lastSpaceChange, abs(a.now - sp) <= Policy.spaceWindow { return .allow(.spaceSwitch) }
         if a.previousGone { return .allow(.previousGone) }
 
         let keyAge = a.lastKey.map { a.now - $0 }
@@ -238,7 +251,11 @@ struct Policy: Sendable {
         let flagsAfterKey = a.lastFlagsChange.map { f in a.now - f >= 0 && a.now - f <= Policy.modifierWindow && (a.lastKey.map { f >= $0 } ?? true) } == true
         let shortcut = a.modifierHeldNow || flagsAfterKey
             || a.lastModifier.map { a.now - $0 >= 0 && a.now - $0 <= Policy.modifierWindow } == true
-        let typing = keyAge.map { $0 >= 0 && $0 <= typingWindow } == true
+        // Typing means a key is your latest input: a click, scroll, gesture, modifier press or Space change after it
+        // means you moved on, so Keepfront stays out of the way (when unsure, allow).
+        let typing = keyAge.map { $0 >= 0 && $0 <= typingWindow } == true && a.lastKey.map { k in
+            [a.lastPointer, a.lastScroll, a.lastFlagsChange, a.lastSpaceChange].allSatisfy { t in t.map { $0 <= k } ?? true }
+        } == true
 
         if rule == .never {
             if clickedIt { return .allow(.clickedIt) }
@@ -251,12 +268,12 @@ struct Policy: Sendable {
         if shortcut { return .allow(.shortcut) }
         // Something you started from the keyboard (Return in Terminal on `open -a`): launched after your last key.
         if let launch = a.launch, launch.userTriggered, !launch.inputSince, let k = a.lastKey, k <= launch.at { return .allow(.launchedByYou) }
-        if typing { return .block(.typing) }
+        if typing { return .block(a.hasVisibleWindow == false ? .invisible : .typing) }
 
         if level >= .medium, let launch = a.launch, launch.inputSince { return .block(.launchWait) }
         if let launch = a.launch, launch.userTriggered, !launch.inputSince { return .allow(.launchedByYou) }
-        if a.hasVisibleWindow == false { return .block(.invisible) }
-        if level == .high { return .block(.notYou) }
+        // At High, nothing comes forward on its own; a window-less grab is called out as such.
+        if level == .high { return .block(a.hasVisibleWindow == false ? .invisible : .notYou) }
         return .allow(.notTyping)
     }
 }
@@ -706,6 +723,18 @@ enum WindowMath {
 
     static func hasVisibleWindow(pid: Int32, in windows: [WindowFacts]) -> Bool {
         windows.contains { $0.pid == pid && isVisible($0) }
+    }
+
+    /// Whether one of the app's windows exactly covers a whole display, as a full-screen app's window does in its own
+    /// Space (a zoomed window stops at the menu bar, so it doesn't count). `displays` are in the same top-left
+    /// coordinates as the window list.
+    static func coversDisplay(pid: Int32, in windows: [WindowFacts], displays: [CGRectCodable]) -> Bool {
+        windows.contains { w in
+            w.pid == pid && w.layer == 0 && w.onScreen && w.alpha > 0.05 && displays.contains { d in
+                abs(w.bounds.x - d.x) < 1 && abs(w.bounds.y - d.y) < 1
+                    && abs(w.bounds.width - d.width) < 1 && abs(w.bounds.height - d.height) < 1
+            }
+        }
     }
 
     /// The owner of the frontmost window under a point. `windows` is front to back, as Core Graphics lists them.

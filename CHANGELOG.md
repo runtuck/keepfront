@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1
+
+- Fixed: switching apps yourself right after typing could be bounced back with "You were typing". Keepfront now only holds an app back when a keystroke is clearly your latest input: a click, scroll, trackpad gesture, modifier press or Space change after it means you moved on, and it lets the app through. Swiping between desktops and full-screen apps, Mission Control, and an app's own quick-entry panel (type into it, then its window opens) are now recognized as you. When unsure, Keepfront allows.
+- The no-visible-window guard now applies only while you type (and always at High), so apps arriving from another Space aren't held back.
+- Release check workflow: the checksum check now runs on Linux, so it no longer fails when GitHub has no macOS runner free (1.0.0's check was cancelled after 15 minutes in the queue without ever starting). Tests still run on macOS.
+- Nothing of Keepfront's appears over a full-screen app any more. The pill is skipped while the app in front is full screen (the menu bar dot and History still record it), and Settings, History and the first-run window open on a normal desktop instead of floating over a full-screen Space.
+- Updating is one click from the menu bar: **Update to x.y.z and Relaunch** installs the new version and reopens Keepfront, and **What's New** opens the release notes.
+
 ## 1.0.0
 
 First public release.

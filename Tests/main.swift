@@ -143,7 +143,43 @@ check(medium.decide(act { $0.launch = launchedUntouched; $0.lastKey = 99.8 }) ==
 
 // MARK: Invisible-window guard
 
-check(low.decide(act { $0.hasVisibleWindow = false }) == .block(.invisible), "focus taken with no visible window is a steal")
+check(low.decide(act { $0.hasVisibleWindow = false; $0.lastKey = 99.6 }) == .block(.invisible), "no visible window while you type is a steal")
+check(medium.decide(act { $0.hasVisibleWindow = false }) == .allow(.notTyping), "fail open: a windowless app while you're idle is let be")
+check(high.decide(act { $0.hasVisibleWindow = false }) == .block(.invisible), "High: a windowless grab is still held back")
+
+// MARK: Switching back and forth without typing (1.0.1: these must never block)
+
+do {
+    // Tucker's case: typing in one app, then moving to another a moment later by hand.
+    let typedJustNow = 99.4
+    // ⌘-Tab: the Tab key counts as a key down, but ⌘'s release comes after it.
+    check(medium.decide(act { $0.lastKey = 99.7; $0.lastFlagsChange = 99.9 }) == .allow(.shortcut), "⌘-Tab right after typing")
+    check(medium.decide(act { $0.lastKey = 98.9; $0.lastFlagsChange = 99.0 }) == .allow(.notTyping),
+          "a modifier press after the last key means you'd stopped typing, even past the shortcut window")
+    // Dock click and clicking a window.
+    check(medium.decide(act { $0.lastKey = typedJustNow; $0.lastPointer = 99.8; $0.clickTarget = .dock }) == .allow(.clickedIt), "Dock click")
+    check(medium.decide(act { $0.lastKey = typedJustNow; $0.lastPointer = 99.8; $0.clickTarget = .thisApp }) == .allow(.clickedIt), "click on its window")
+    // Spotlight / Raycast / Alfred and any app's own quick-entry panel.
+    check(medium.decide(act { $0.lastKey = 99.9; $0.lastLauncher = 99.8 }) == .allow(.launcher), "picked in Spotlight")
+    check(medium.decide(act { $0.lastKey = 99.9; $0.lastOwnPanel = 99.7 }) == .allow(.launcher),
+          "typed into the app's own quick-entry panel, then its window came forward")
+    check(medium.decide(act { $0.lastKey = 99.9; $0.lastOwnPanel = 97.0 }) == .block(.typing), "an old panel doesn't excuse a steal")
+    // Trackpad: swiping between desktops or full-screen apps, Mission Control.
+    check(medium.decide(act { $0.lastKey = typedJustNow; $0.lastSpaceChange = 99.7 }) == .allow(.spaceSwitch), "swipe to a full-screen app")
+    check(medium.decide(act { $0.lastKey = typedJustNow; $0.lastSpaceChange = 100.3 }) == .allow(.spaceSwitch),
+          "the Space change can be reported just after the app")
+    check(high.decide(act { $0.lastKey = typedJustNow; $0.lastSpaceChange = 99.8 }) == .allow(.spaceSwitch), "High: swipes are yours too")
+    check(medium.decide(act { $0.lastKey = typedJustNow; $0.lastScroll = 99.6 }) == .allow(.notTyping), "scrolled after typing: not typing")
+    check(medium.decide(act { $0.lastKey = typedJustNow; $0.lastScroll = 99.6; $0.hasVisibleWindow = false }) == .allow(.notTyping),
+          "a swipe whose app is still on its way from another Space isn't held back")
+    // Back and forth, idle: nothing at all.
+    for level in [Level.low, .medium] {
+        check(policy(level).decide(act { _ in }) == .allow(.notTyping), "\(level): idle switch allowed")
+    }
+    // The real steal is still caught: typing, nothing else since.
+    check(medium.decide(act { $0.lastKey = 99.8; $0.lastFlagsChange = 90; $0.lastScroll = 80; $0.lastSpaceChange = 50 }) == .block(.typing),
+          "an app jumping in mid-word is still bounced")
+}
 check(low.decide(act { $0.hasVisibleWindow = nil }) == .allow(.notTyping), "unknown windows aren't held against an app")
 check(low.decide(act { $0.hasVisibleWindow = false; $0.lastPointer = 99.5; $0.clickTarget = .dock }) == .allow(.clickedIt),
       "a windowless app you clicked in the Dock is fine")
@@ -285,6 +321,17 @@ do {
     check(WindowMath.owner(at: 200, 200, in: list)?.pid == 7, "front-most window under the point")
     check(WindowMath.owner(at: 1005, 5, in: list)?.pid == 5, "status item owner")
     check(WindowMath.owner(at: 1900, 1100, in: list)?.pid == 9, "falls through to the window behind")
+    do {
+        let displays = [CGRectCodable(x: 0, y: 0, width: 1512, height: 982), CGRectCodable(x: 1512, y: 0, width: 2560, height: 1440)]
+        let full = WindowFacts(pid: 30, layer: 0, alpha: 1, bounds: CGRectCodable(x: 1512, y: 0, width: 2560, height: 1440), onScreen: true)
+        let zoomed = WindowFacts(pid: 31, layer: 0, alpha: 1, bounds: CGRectCodable(x: 0, y: 33, width: 1512, height: 949), onScreen: true)
+        let menuBar = WindowFacts(pid: 32, layer: 24, alpha: 1, bounds: CGRectCodable(x: 0, y: 0, width: 1512, height: 982), onScreen: true)
+        let ws = [full, zoomed, menuBar]
+        check(WindowMath.coversDisplay(pid: 30, in: ws, displays: displays), "a window filling a display is full screen")
+        check(!WindowMath.coversDisplay(pid: 31, in: ws, displays: displays), "a zoomed window below the menu bar isn't full screen")
+        check(!WindowMath.coversDisplay(pid: 32, in: ws, displays: displays), "a system overlay layer doesn't count")
+        check(!WindowMath.coversDisplay(pid: 33, in: ws, displays: displays), "an app with no windows isn't full screen")
+    }
     check(WindowMath.owner(at: 5000, 5000, in: list) == nil, "nothing there")
     let overlay = [w(3, 0, 0.02, 0, 0, 3000, 3000)] + list
     check(WindowMath.owner(at: 200, 200, in: overlay)?.pid == 7, "a near-transparent overlay doesn't steal the click")

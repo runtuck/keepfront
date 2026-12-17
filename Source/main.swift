@@ -87,7 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if engine.attentionTick != lastTick {
             lastTick = engine.attentionTick
             unseen = true
-            if !store.settings.silent { pill.show() }
+            // Over a full-screen app the pill stays away: the menu bar dot and History still record it.
+            if !store.settings.silent && !WindowList.frontIsFullScreen() { pill.show() }
         } else if engine.queue.isEmpty {
             unseen = false
             pill.hide()
@@ -218,7 +219,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         settings.keyEquivalent = ","
         menu.addItem(settings)
         if let v = updater.updateAvailable {
-            menu.addItem(item("Update to \(v.description)…", #selector(openUpdates)))
+            // One click: download, verify, swap in and relaunch. Settings shows progress and any problem.
+            menu.addItem(item("Update to \(v.description) and Relaunch", #selector(installUpdate)))
+            menu.addItem(item("What’s New in \(v.description)…", #selector(releaseNotes)))
+        } else if updater.state == .downloading {
+            let busy = item("Updating…", nil)
+            busy.isEnabled = false
+            menu.addItem(busy)
         } else {
             menu.addItem(item("Check for Updates…", #selector(checkUpdates)))
         }
@@ -228,7 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.addItem(quit)
     }
 
-    private func item(_ title: String, _ action: Selector) -> NSMenuItem {
+    private func item(_ title: String, _ action: Selector?) -> NSMenuItem {
         let mi = NSMenuItem(title: title, action: action, keyEquivalent: "")
         mi.target = self
         return mi
@@ -272,7 +279,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func openHistory() { showSettings(.history) }
     @objc private func openSettings() { showSettings(.general) }
-    @objc private func openUpdates() { showSettings(.general) }
+    @objc private func installUpdate() { updater.update() }
+    @objc private func releaseNotes() { updater.openReleasePage() }
     @objc private func checkUpdates() { updater.check(); showSettings(.general) }
     @objc private func quitApp() { NSApp.terminate(nil) }
 
@@ -290,11 +298,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.delegate = self
             w.center()
             w.setFrameAutosaveName("KeepfrontSettings")
+            // A normal window: never shown over a full-screen app, never on every Space. With the app regular
+            // while it's open, macOS shows it on a desktop Space instead of floating it over a full-screen app.
+            w.level = .normal
+            w.collectionBehavior = [.managed, .participatesInCycle, .fullScreenNone]
             settingsWindow = w
         }
         NSApp.setActivationPolicy(.regular)
-        settingsWindow?.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
     func windowWillClose(_ notification: Notification) {

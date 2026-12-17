@@ -19,6 +19,10 @@ final class InputMonitor {
     private(set) var lastModifier: Double?
     /// Last time a launcher's panel was on screen (sampled while you type).
     private(set) var lastLauncher: Double?
+    /// Apps seen with a panel of their own on screen while you typed (quick-entry boxes and the like), and when.
+    private(set) var lastPanel: [Int32: Double] = [:]
+    /// Last Space change (swipe, Mission Control, switching to a full-screen app).
+    var lastSpaceChange: Double?
     private var tickCount = 0
     /// The last click: when, and whose window it landed on.
     private(set) var lastClick: (time: Double, pid: Int32, layer: Int)?
@@ -76,10 +80,20 @@ final class InputMonitor {
     }
 
     private func sampleLaunchers(_ now: Double) {
+        let windows = WindowList.windows()
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        // Any app other than the one in front with a floating panel up while you type: you may be typing into it
+        // (a launcher, a quick-entry box), so it coming forward next is your doing.
+        for w in windows where w.layer > 0 && w.pid != ownPID && w.pid != front && WindowMath.isVisible(w) {
+            lastPanel[w.pid] = now
+        }
+        lastPanel = lastPanel.filter { now - $0.value < 10 }
         let pids = Set(NSWorkspace.shared.runningApplications.filter { BuiltIn.isLauncher(Engine.key(of: $0)) }.map(\.processIdentifier))
         guard !pids.isEmpty else { return }
-        if WindowList.windows().contains(where: { pids.contains($0.pid) && $0.layer > 0 && WindowMath.isVisible($0) }) { lastLauncher = now }
+        if windows.contains(where: { pids.contains($0.pid) && $0.layer > 0 && WindowMath.isVisible($0) }) { lastLauncher = now }
     }
+
+    func lastPanel(of pid: Int32) -> Double? { lastPanel[pid] }
 
     var lastFlagsChange: Double? {
         let s = secondsSince(.flagsChanged)
@@ -106,10 +120,20 @@ final class InputMonitor {
         return s.isFinite && s < 86_400 ? InputMonitor.now() - s : nil
     }
 
-    /// The last mouse button down or trackpad gesture (Mission Control, Spaces and the like).
+    /// The last mouse button down or trackpad swipe (Mission Control, Spaces and the like).
     var lastPointer: Double? {
         var s = min(secondsSince(.leftMouseDown), secondsSince(.rightMouseDown), secondsSince(.otherMouseDown))
-        for raw: UInt32 in [31] { // swipe (Spaces and Mission Control); plain scrolling doesn't count
+        for raw: UInt32 in [31] { // swipe
+            if let t = CGEventType(rawValue: raw) { s = min(s, secondsSince(t)) }
+        }
+        return s.isFinite && s < 86_400 ? InputMonitor.now() - s : nil
+    }
+
+    /// The last scroll, pinch or swipe: not a click, but proof that your hands left the keyboard. (Only these
+    /// types: other raw event numbers are also stamped by key presses, which would hide real typing.)
+    var lastScroll: Double? {
+        var s = secondsSince(.scrollWheel)
+        for raw: UInt32 in [30, 31] { // magnify, swipe
             if let t = CGEventType(rawValue: raw) { s = min(s, secondsSince(t)) }
         }
         return s.isFinite && s < 86_400 ? InputMonitor.now() - s : nil
@@ -156,4 +180,18 @@ enum WindowList {
     static func hasVisibleWindow(pid: Int32) -> Bool { WindowMath.hasVisibleWindow(pid: pid, in: windows()) }
 
     static func owner(at x: Double, _ y: Double) -> (pid: Int32, layer: Int)? { WindowMath.owner(at: x, y, in: windows()) }
+
+    /// True while the app in front is full screen (or a borderless window fills its display), so nothing of
+    /// Keepfront's should appear over it.
+    static func frontIsFullScreen() -> Bool {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
+        var count: UInt32 = 0
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        guard CGGetActiveDisplayList(16, &ids, &count) == .success else { return false }
+        let displays = ids.prefix(Int(count)).map { id -> CGRectCodable in
+            let r = CGDisplayBounds(id)
+            return CGRectCodable(x: r.minX, y: r.minY, width: r.width, height: r.height)
+        }
+        return WindowMath.coversDisplay(pid: pid, in: windows(), displays: displays)
+    }
 }
