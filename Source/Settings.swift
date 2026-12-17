@@ -186,13 +186,26 @@ struct GeneralPane: View {
     }
 
     private var header: some View {
-        HStack(spacing: 14) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Keepfront").font(.system(size: 20, weight: .bold))
-                Text("Stops apps from stealing your keyboard focus, puts you back where you were, and tells you who tried.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        let status = ProtectionStatus.of(level: store.settings.level, pausedUntil: store.settings.pausedUntil, now: Date())
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Keepfront").font(.system(size: 20, weight: .bold))
+                    Text("Stops apps from stealing your keyboard focus, puts you back where you were, and tells you who tried.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
+            Label {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(status.title).fontWeight(.semibold)
+                    Text(status.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            } icon: {
+                Image(systemName: status.isProtected ? "checkmark.shield.fill" : "shield.slash")
+                    .foregroundStyle(status.isProtected ? Theme.accent : .secondary)
+            }
+            .accessibilityElement(children: .combine)
         }
         .padding(.vertical, 4)
     }
@@ -434,7 +447,7 @@ struct WeekChart: View {
         Chart {
             ForEach(days, id: \.0) { day, count in
                 BarMark(x: .value("Day", day, unit: .day), y: .value("Blocked", count))
-                    .foregroundStyle(Theme.accent.gradient)
+                    .foregroundStyle(Theme.accent)
                     .cornerRadius(3)
             }
         }

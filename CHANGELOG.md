@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.2
+
+- Settings now opens with a clear status line: "You're protected · Medium" on a fresh install (nothing to set up), or that protection is paused or off.
+- The pill no longer joins every Space. It stays on the desktop it appeared on, so it can't follow you onto a full-screen app's Space. All of Keepfront's window rules now live in one place and are checked by tests.
+- On first launch, if you're in a full-screen app, the welcome window waits until you leave it instead of pulling you out.
+- The weekly chart uses plain bars in Keepfront's accent color.
+- The CI test build no longer times out type-checking one long expression on GitHub's older Swift compiler.
+
 ## 1.0.1
 
 - Fixed: switching apps yourself right after typing could be bounced back with "You were typing". Keepfront now only holds an app back when a keystroke is clearly your latest input: a click, scroll, trackpad gesture, modifier press or Space change after it means you moved on, and it lets the app through. Swiping between desktops and full-screen apps, Mission Control, and an app's own quick-entry panel (type into it, then its window opens) are now recognized as you. When unsure, Keepfront allows.

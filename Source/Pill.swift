@@ -98,9 +98,8 @@ final class PillController {
         let p = PillPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 64),
                           styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
         p.isFloatingPanel = true
-        p.level = .statusBar
-        // Every desktop Space, but never a full-screen app's Space.
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenNone, .stationary, .ignoresCycle]
+        // Stays on the Space it was shown on and never joins a full-screen app's Space. See WindowRules.
+        WindowRules.configurePill(p)
         p.backgroundColor = .clear
         p.isOpaque = false
         p.hasShadow = true

@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         if !store.settings.onboarded {
             store.settings.onboarded = true
-            showSettings(.general)
+            showSettingsWhenNotFullScreen()
         }
     }
 
@@ -286,6 +286,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     // MARK: Settings window
 
+    private var firstRunObserver: NSObjectProtocol?
+
+    /// The first-run window waits until you're out of a full-screen app instead of pulling you out of it.
+    private func showSettingsWhenNotFullScreen() {
+        if !WindowList.frontIsFullScreen() { showSettings(.general); return }
+        firstRunObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
+                                                                             object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !WindowList.frontIsFullScreen() else { return }
+                if let token = self.firstRunObserver { NSWorkspace.shared.notificationCenter.removeObserver(token) }
+                self.firstRunObserver = nil
+                self.showSettings(.general)
+            }
+        }
+    }
+
     func showSettings(_ tab: SettingsTab) {
         settingsState.tab = tab
         if settingsWindow == nil {
@@ -300,8 +316,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.setFrameAutosaveName("KeepfrontSettings")
             // A normal window: never shown over a full-screen app, never on every Space. With the app regular
             // while it's open, macOS shows it on a desktop Space instead of floating it over a full-screen app.
-            w.level = .normal
-            w.collectionBehavior = [.managed, .participatesInCycle, .fullScreenNone]
+            WindowRules.configureSettings(w)
             settingsWindow = w
         }
         NSApp.setActivationPolicy(.regular)

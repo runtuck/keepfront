@@ -382,5 +382,17 @@ do {
     check(Data(base64Encoded: ReleaseCheck.publicKey)?.count == 32, "embedded public key is a real Ed25519 key")
 }
 
+do {
+    let now = Date()
+    check(ProtectionStatus.of(level: .medium, pausedUntil: nil, now: now) == .on(.medium), "fresh install reads as protected at Medium")
+    check(SettingsData().level == .medium, "default level is Medium, protection on from the first launch")
+    check(ProtectionStatus.of(level: .medium, pausedUntil: nil, now: now).isProtected, "on counts as protected")
+    check(ProtectionStatus.of(level: .off, pausedUntil: nil, now: now) == .off, "level off reads as off")
+    check(ProtectionStatus.of(level: .off, pausedUntil: now.addingTimeInterval(60), now: now) == .off, "off wins over a pause")
+    check(ProtectionStatus.of(level: .high, pausedUntil: now.addingTimeInterval(60), now: now) == .paused(until: now.addingTimeInterval(60)), "an active pause reads as paused")
+    check(ProtectionStatus.of(level: .low, pausedUntil: now.addingTimeInterval(-60), now: now) == .on(.low), "an expired pause reads as on")
+    check(!ProtectionStatus.paused(until: nil).isProtected, "paused is not protected")
+}
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

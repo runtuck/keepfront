@@ -11,17 +11,19 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION=1.0.1
+VERSION=1.0.2
 BUILD=1
 MIN_MACOS=14.0
 MODE=${1:-build}
-SOURCES=(Source/Logic.swift Source/Store.swift Source/Input.swift Source/Engine.swift Source/Hotkey.swift Source/Updater.swift Source/Pill.swift Source/Settings.swift Source/main.swift)
+SOURCES=(Source/Logic.swift Source/Store.swift Source/Input.swift Source/Engine.swift Source/Hotkey.swift Source/Updater.swift Source/Pill.swift Source/Windows.swift Source/Settings.swift Source/main.swift)
 FRAMEWORKS=(-framework AppKit -framework SwiftUI -framework Charts -framework Carbon -framework ServiceManagement -framework CryptoKit)
 
 run_tests() {
     mkdir -p build
     swiftc -swift-version 6 -o build/logic-tests Source/Logic.swift Tests/main.swift
     ./build/logic-tests
+    swiftc -swift-version 6 -o build/window-tests Source/Windows.swift Tests/Windows/main.swift -framework AppKit
+    ./build/window-tests
 }
 
 compile() { # $1 = arch, $2 = output

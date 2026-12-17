@@ -6,6 +6,36 @@ import Foundation
 
 // MARK: - Levels and rules
 
+/// The one-line state shown at the top of Settings, so the first thing you see says whether you're covered.
+enum ProtectionStatus: Equatable, Sendable {
+    case on(Level), paused(until: Date?), off
+
+    static func of(level: Level, pausedUntil: Date?, now: Date) -> ProtectionStatus {
+        if level == .off { return .off }
+        if let until = pausedUntil, until > now { return .paused(until: until) }
+        return .on(level)
+    }
+
+    var isProtected: Bool { if case .on = self { return true } else { return false } }
+
+    var title: String {
+        switch self {
+        case .on(let level): "You’re protected · \(level.title)"
+        case .paused: "Protection is paused"
+        case .off: "Protection is off"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .on: "Nothing to set up. Keep working; if an app tries to jump in front while you type, Keepfront puts you back."
+        case .paused(let until):
+            until.map { "Back on at \($0.formatted(date: .omitted, time: .shortened))." } ?? "Resume it from the menu bar icon."
+        case .off: "Pick a level below to turn it on."
+        }
+    }
+}
+
 enum Level: String, Codable, CaseIterable, Sendable, Identifiable {
     case off, low, medium, high
     var id: String { rawValue }
