@@ -429,9 +429,16 @@ enum HistoryMath {
             let c = counts[e.app]?.1 ?? 0
             counts[e.app] = (e.name, c + 1)
         }
-        return counts.map { Offender(app: $0.key, name: $0.value.0, count: $0.value.1) }
-            .sorted { $0.count != $1.count ? $0.count > $1.count : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-            .prefix(limit).map { $0 }
+        // Spelled out step by step: older compilers time out type-checking this as one chained expression.
+        var offenders: [Offender] = []
+        for (app, value) in counts {
+            offenders.append(Offender(app: app, name: value.0, count: value.1))
+        }
+        offenders.sort { (a: Offender, b: Offender) -> Bool in
+            if a.count != b.count { return a.count > b.count }
+            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+        }
+        return Array(offenders.prefix(limit))
     }
 
     /// Blocks per day for the last `days` days, oldest first.
