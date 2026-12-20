@@ -161,9 +161,15 @@ struct GeneralPane: View {
                     Spacer()
                     if updater.updateAvailable != nil {
                         Button("Release Notes") { updater.openReleasePage() }
+                            .accessibilityLabel("Release Notes")
+                            .accessibilityHint("Opens the release page on GitHub")
                         Button("Update") { updater.update() }.buttonStyle(.borderedProminent)
+                            .accessibilityLabel("Update to version \(updater.updateAvailable?.description ?? "")")
+                            .accessibilityHint("Downloads, checks and installs the update, then reopens Keepfront")
                     } else {
                         Button("Check Now") { updater.check() }.disabled(updater.state == .checking || updater.state == .downloading)
+                            .accessibilityLabel("Check for Updates Now")
+                            .accessibilityHint("Asks GitHub for the latest Keepfront release")
                     }
                 }
                 Text("The update check asks GitHub for the latest Keepfront release. It’s the only time Keepfront uses the network.")
@@ -182,7 +188,7 @@ struct GeneralPane: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { login.read() }
+        .onAppear { login.read(); updater.checkOnOpen() }
     }
 
     private var header: some View {
@@ -213,8 +219,7 @@ struct GeneralPane: View {
     @ViewBuilder private var updateStatus: some View {
         switch updater.state {
         case .idle:
-            if let last = updater.lastCheck { Text("Last checked \(last.formatted(.relative(presentation: .named)))").foregroundStyle(.secondary) }
-            else { Text("Not checked yet").foregroundStyle(.secondary) }
+            Text(updater.idleSummary).foregroundStyle(.secondary)
         case .checking: HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Checking…") }
         case .upToDate: Label("Keepfront is up to date", systemImage: "checkmark.circle").foregroundStyle(.secondary)
         case .available(let v): Label("Version \(v.description) is available", systemImage: "arrow.down.circle.fill").foregroundStyle(Theme.accent)

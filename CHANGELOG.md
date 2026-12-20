@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3
+
+- Settings always says what the last update check found: "Up to date", "Version x.y.z is available" or that it didn't finish, with when it ran. Before, after a relaunch it only said "Last checked 4 hours ago".
+- Opening Settings re-checks when the last answer is over an hour old (only if automatic checks are on). It updates the row in place and never opens a window.
+- The Check Now, Update and Release Notes buttons and the pill's dismiss button have clearer VoiceOver labels and hints.
+- README: the checksum example no longer names an old version.
+
 ## 1.0.2
 
 - Settings now opens with a clear status line: "You're protected · Medium" on a fresh install (nothing to set up), or that protection is paused or off.

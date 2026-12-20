@@ -160,7 +160,7 @@ struct PillView: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .help("Dismiss")
-                .accessibilityLabel("Dismiss")
+                .accessibilityLabel("Dismiss \(item.name)")
             }
             .controlSize(.small)
             .padding(.horizontal, 14)

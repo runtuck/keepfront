@@ -394,5 +394,23 @@ do {
     check(!ProtectionStatus.paused(until: nil).isProtected, "paused is not protected")
 }
 
+do {
+    let now = Date()
+    let v102 = Version("1.0.2")!
+    check(ReleaseCheck.shouldRecheckOnOpen(lastCheck: nil, now: now, automatic: true), "Settings re-checks when never checked")
+    check(ReleaseCheck.shouldRecheckOnOpen(lastCheck: now.addingTimeInterval(-4 * 3600), now: now, automatic: true), "Settings re-checks a 4-hour-old answer")
+    check(!ReleaseCheck.shouldRecheckOnOpen(lastCheck: now.addingTimeInterval(-600), now: now, automatic: true), "a fresh answer is not re-checked")
+    check(!ReleaseCheck.shouldRecheckOnOpen(lastCheck: now.addingTimeInterval(-4 * 3600), now: now, automatic: false), "no network on open when automatic checks are off")
+    check(ReleaseCheck.idleSummary(lastCheck: nil, lastSeen: nil, current: v102, now: now) == "Not checked yet", "never checked")
+    check(ReleaseCheck.idleSummary(lastCheck: now.addingTimeInterval(-4 * 3600), lastSeen: "1.0.3", current: v102, now: now).hasPrefix("Version 1.0.3 is available"), "stale check still says an update is out")
+    check(ReleaseCheck.idleSummary(lastCheck: now.addingTimeInterval(-4 * 3600), lastSeen: "1.0.2", current: v102, now: now).hasPrefix("Up to date"), "same version reads as up to date")
+    check(ReleaseCheck.idleSummary(lastCheck: now.addingTimeInterval(-60), lastSeen: "1.0.1", current: v102, now: now).hasPrefix("Up to date"), "older release seen reads as up to date")
+    check(ReleaseCheck.idleSummary(lastCheck: now.addingTimeInterval(-60), lastSeen: nil, current: v102, now: now).contains("didn’t finish"), "a failed last check says so")
+    let decoded = try! JSONDecoder().decode(SettingsData.self, from: Data(#"{"lastSeenVersion":"1.0.3"}"#.utf8))
+    check(decoded.lastSeenVersion == "1.0.3", "last seen version is saved")
+    let junk = try! JSONDecoder().decode(SettingsData.self, from: Data(#"{"lastSeenVersion":"1.0.3; rm"}"#.utf8))
+    check(junk.lastSeenVersion == nil, "a malformed saved version is dropped")
+}
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

@@ -63,6 +63,19 @@ final class Updater {
         return nil
     }
 
+    /// Called when Settings opens: refresh a stale answer in place (no window, no alert).
+    func checkOnOpen() {
+        guard state == .idle || state == .upToDate || isFailed,
+              ReleaseCheck.shouldRecheckOnOpen(lastCheck: lastCheck, now: Date(), automatic: automatic) else { return }
+        check()
+    }
+
+    private var isFailed: Bool { if case .failed = state { return true } else { return false } }
+
+    var idleSummary: String {
+        ReleaseCheck.idleSummary(lastCheck: lastCheck, lastSeen: store.settings.lastSeenVersion, current: current, now: Date())
+    }
+
     func checkIfDue() {
         guard automatic, ReleaseCheck.isDue(lastCheck: lastCheck, now: Date()) else { return }
         check()
@@ -79,13 +92,17 @@ final class Updater {
                 lastCheck = Date()
                 guard data.count < 2_000_000 else { state = .failed("GitHub didn’t answer as expected."); return }
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                    state = (response as? HTTPURLResponse)?.statusCode == 404 ? .upToDate : .failed("GitHub didn’t answer as expected.")
+                    let none = (response as? HTTPURLResponse)?.statusCode == 404
+                    store.settings.lastSeenVersion = none ? current.description : nil
+                    state = none ? .upToDate : .failed("GitHub didn’t answer as expected.")
                     return
                 }
                 guard let info = ReleaseCheck.parse(data) else { state = .failed("The latest release looks wrong, so it was ignored."); return }
                 latest = info
+                store.settings.lastSeenVersion = info.version.description
                 state = info.version > current ? .available(info.version) : .upToDate
             } catch {
+                store.settings.lastSeenVersion = nil
                 state = .failed("Couldn’t reach GitHub.")
             }
         }

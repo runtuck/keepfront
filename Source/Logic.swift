@@ -558,6 +558,9 @@ struct SettingsData: Codable, Equatable, Sendable {
     var silent = false
     var autoCheckUpdates = true
     var lastUpdateCheck: Date?
+    /// The newest version the last check saw ("1.0.3"), or nil if it failed or never ran. Kept so Settings can say
+    /// what the last check found after a relaunch, not just when it ran.
+    var lastSeenVersion: String?
     var pausedUntil: Date?
     var flapLimit = 5
     var hotkeyEnabled = true
@@ -577,6 +580,7 @@ struct SettingsData: Codable, Equatable, Sendable {
         silent = get(.silent, base.silent)
         autoCheckUpdates = get(.autoCheckUpdates, base.autoCheckUpdates)
         lastUpdateCheck = get(.lastUpdateCheck, base.lastUpdateCheck)
+        lastSeenVersion = get(.lastSeenVersion, base.lastSeenVersion).flatMap { Version($0)?.description }
         pausedUntil = get(.pausedUntil, base.pausedUntil)
         flapLimit = min(max(get(.flapLimit, base.flapLimit), 2), 30)
         hotkeyEnabled = get(.hotkeyEnabled, base.hotkeyEnabled)
@@ -726,6 +730,20 @@ enum ReleaseCheck {
             return hash
         }
         return nil
+    }
+
+    /// Opening Settings re-checks when automatic checks are on and the last check is over an hour old (or never ran),
+    /// so the Updates row shows a current answer. It only updates the row; it never opens anything.
+    static func shouldRecheckOnOpen(lastCheck: Date?, now: Date, automatic: Bool) -> Bool {
+        automatic && isDue(lastCheck: lastCheck, now: now, interval: 3600)
+    }
+
+    /// What the Updates row says when no check is running in this launch: when the last check ran and what it found.
+    static func idleSummary(lastCheck: Date?, lastSeen: String?, current: Version, now: Date) -> String {
+        guard let lastCheck else { return "Not checked yet" }
+        let when = lastCheck.formatted(.relative(presentation: .named, unitsStyle: .wide))
+        guard let seen = lastSeen.flatMap(Version.init) else { return "Last check \(when) didn’t finish" }
+        return seen > current ? "Version \(seen) is available · checked \(when)" : "Up to date · checked \(when)"
     }
 
     static func isDue(lastCheck: Date?, now: Date, interval: TimeInterval = 86_400) -> Bool {

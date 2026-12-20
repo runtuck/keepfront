@@ -10,10 +10,10 @@ Free, open source, no account, no permissions to grant, nothing leaves your Mac.
 
 Get the latest `Keepfront-x.y.z.zip` from [Releases](https://github.com/runtuck/keepfront/releases). It is a universal app for Apple silicon and Intel Macs and needs **macOS 14 Sonoma or later**.
 
-To check the download, compare its checksum with the `.sha256` file on the release page:
+To check the download, compare its checksum with the `.sha256` file on the release page (use the version you downloaded):
 
 ```sh
-shasum -a 256 ~/Downloads/Keepfront-1.0.0.zip
+shasum -a 256 ~/Downloads/Keepfront-*.zip
 ```
 
 ## Install
