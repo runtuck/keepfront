@@ -412,5 +412,37 @@ do {
     check(junk.lastSeenVersion == nil, "a malformed saved version is dropped")
 }
 
+// MARK: Hand-backs (1.0.4: Tucker's 2026-12-23 log)
+
+do {
+    let claude = AppKey("com.anthropic.claudefordesktop")
+    let cleanshot = AppKey("pl.maketheweb.cleanshotx")
+    let login = AppKey("com.apple.loginwindow")
+    // CleanShot X (a menu bar tool): opened by shortcut, keys pressed in its overlay, then macOS returns you to Claude.
+    let handBack: (inout Activation) -> Void = {
+        $0.app = claude; $0.previous = cleanshot; $0.beforePrevious = claude; $0.previousIsAccessory = true
+        $0.lastKey = 99.8; $0.lastPointer = 90
+    }
+    check(medium.decide(act(handBack)) == .allow(.handBack), "a menu bar tool handing you back to the app you were in is allowed")
+    check(high.decide(act(handBack)) == .allow(.handBack), "the hand-back is allowed at High too")
+    check(medium.decide(act { handBack(&$0); $0.hasVisibleWindow = false }) == .allow(.handBack), "even with no visible window yet")
+    check(medium.decide(act { handBack(&$0); $0.app = browser }) == .block(.typing),
+          "a different app jumping in after you typed in the tool is still held back")
+    check(medium.decide(act { handBack(&$0); $0.previousIsAccessory = false }) == .block(.typing),
+          "a regular app's previous app grabbing focus back while you type is still held back")
+    check(medium.decide(act { handBack(&$0); $0.beforePrevious = nil }) == .block(.typing), "unknown history fails to the normal rules")
+    check(policy(.medium, rules: [claude: .never]).decide(act(handBack)) == .block(.never), "Never still means never")
+
+    // Unlocking the Mac or a password prompt: the password keys aren't typing; Finder (no window) comes back.
+    let unlock: (inout Activation) -> Void = {
+        $0.app = AppKey("com.apple.finder"); $0.previous = login; $0.previousInSystemLocation = true
+        $0.lastKey = 99.7; $0.hasVisibleWindow = false
+    }
+    check(medium.decide(act(unlock)) == .allow(.afterPrompt), "the app you land on after unlocking is allowed")
+    check(medium.decide(act { unlock(&$0); $0.previous = AppKey("com.apple.coreautha") }) == .allow(.afterPrompt), "after a Touch ID or password sheet")
+    check(medium.decide(act { unlock(&$0); $0.previousInSystemLocation = false }) == .block(.invisible),
+          "a look-alike bundle id outside the system folders gets no pass")
+}
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)

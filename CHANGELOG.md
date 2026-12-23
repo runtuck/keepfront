@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.4
+
+- Fixed: after using a menu bar or overlay tool (a screenshot tool like CleanShot X, a notch panel, dictation), the keys you pressed in it (Return, Escape, a file name) counted as typing, so the app you were in was held back when the tool handed you back to it, and you had to click it. Landing back on the app you were in before such a tool is now always allowed.
+- Fixed: after unlocking the Mac or answering a password or Touch ID prompt, the app you landed on could be held back because the password counted as typing. Keepfront no longer counts keys typed into the login window or system password prompts.
+
 ## 1.0.3
 
 - Settings always says what the last update check found: "Up to date", "Version x.y.z is available" or that it didn't finish, with when it ran. Before, after a relaunch it only said "Last checked 4 hours ago".

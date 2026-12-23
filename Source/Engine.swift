@@ -17,7 +17,13 @@ final class Engine {
     /// Blocks today, kept up to date for the menu bar.
     private(set) var blockedToday = 0
 
-    @ObservationIgnored private var previous: NSRunningApplication?
+    @ObservationIgnored private var previous: NSRunningApplication? {
+        didSet {
+            if oldValue?.processIdentifier != previous?.processIdentifier, let old = oldValue { beforePrevious = old }
+        }
+    }
+    /// The app that was in front before `previous`, to recognize a tool handing you back.
+    @ObservationIgnored private var beforePrevious: NSRunningApplication?
     @ObservationIgnored private var restoring: Restoring?
     @ObservationIgnored private var restoreToken = 0
     @ObservationIgnored private var consecutiveFailures = 0
@@ -154,6 +160,9 @@ final class Engine {
         var a = Activation(app: Engine.key(of: app), previous: Engine.key(of: prev), now: now)
         a.appInSystemLocation = Engine.inSystemLocation(app)
         a.previousGone = prev.map { $0.isTerminated || $0.isHidden } ?? true
+        a.previousInSystemLocation = prev.map(Engine.inSystemLocation) ?? false
+        a.previousIsAccessory = prev.map { $0.activationPolicy != .regular } ?? false
+        a.beforePrevious = beforePrevious.flatMap { $0.isTerminated ? nil : Engine.key(of: $0) }
         a.lastKey = input.lastKey
         a.lastPointer = input.lastPointer
         a.clickTarget = input.clickTarget(for: pid, pointer: a.lastPointer)

@@ -153,6 +153,13 @@ struct Activation: Sendable {
     var lastSpaceChange: Double?
     /// The app's bundle lives in a system location (/System, /usr, /Library/Apple), so a system bundle id can be trusted.
     var appInSystemLocation = false
+    /// The same for the app that was in front (the login window, a password prompt).
+    var previousInSystemLocation = false
+    /// The app that was in front has no Dock icon (a menu bar or overlay tool: a screenshot tool, a notch panel,
+    /// dictation, a quick-entry box). Typing in it and then landing back where you were is not a steal.
+    var previousIsAccessory = false
+    /// The app that was in front before `previous`.
+    var beforePrevious: AppKey?
     /// Keepfront's own shortcut, or Go in the pill, for this app.
     var lastGo: Double?
     /// nil when unknown or not checked (such as right after a launch, before windows appear).
@@ -172,6 +179,7 @@ struct LaunchFacts: Sendable, Equatable {
 enum AllowReason: String, Codable, Sendable {
     case off, paused, keepfront, system, sameApp, previousGone
     case go, ruleAllow, launcher, clickedIt, click, shortcut, launchedByYou, notTyping, spaceSwitch
+    case afterPrompt, handBack
 
     var label: String {
         switch self {
@@ -190,6 +198,8 @@ enum AllowReason: String, Codable, Sendable {
         case .launchedByYou: "You launched it"
         case .notTyping: "You weren’t typing"
         case .spaceSwitch: "You switched Spaces"
+        case .afterPrompt: "Back from a password prompt"
+        case .handBack: "Back from a quick tool"
         }
     }
 }
@@ -265,6 +275,13 @@ struct Policy: Sendable {
         let rule = rule(for: a.app)
         if rule == .allow { return .allow(.ruleAllow) }
         if BuiltIn.isLauncher(previous) { return .allow(.launcher) }
+        if rule != .never {
+            // You typed a password or unlocked the Mac; macOS hands the front back. Those keys weren't typing in an app.
+            if BuiltIn.isSystem(previous) && a.previousInSystemLocation { return .allow(.afterPrompt) }
+            // A menu bar or overlay tool you used for a moment (CleanShot, a notch panel, dictation) returns you to
+            // the app you were in. Its keys (Return, Escape, a name for the file) were for the tool.
+            if a.previousIsAccessory, let back = a.beforePrevious, back == a.app { return .allow(.handBack) }
+        }
         if let l = a.lastLauncher, a.now - l >= 0, a.now - l <= Policy.launcherWindow { return .allow(.launcher) }
         if let l = a.lastOwnPanel, a.now - l >= 0, a.now - l <= Policy.launcherWindow { return .allow(.launcher) }
         // Swiping to another desktop or full-screen app, or picking one in Mission Control, changes the Space.
